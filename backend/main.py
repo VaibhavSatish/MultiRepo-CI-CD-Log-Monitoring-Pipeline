@@ -22,7 +22,7 @@ class SyncPayload(BaseModel):
     behind_count: int = 0
     uncommitted_files: int = 0
     dirty_files: List[str] = []
-
+    is_cloned: bool = False
 
 @app.get("/")
 def health():
@@ -43,6 +43,7 @@ def sync_repo(payload: SyncPayload, db: Session = Depends(get_db)):
     repo.uncommitted_files = payload.uncommitted_files
     repo.dirty_files = payload.dirty_files
     repo.last_synced_at = datetime.utcnow()
+    repo.is_cloned = payload.is_cloned
 
     db.commit()
     db.refresh(repo)

@@ -1,6 +1,6 @@
 import os
 from datetime import datetime
-from sqlalchemy import create_engine, Column, Integer, String, DateTime, JSON, ForeignKey
+from sqlalchemy import create_engine, Column, Integer, String, DateTime, JSON, ForeignKey, Boolean
 from sqlalchemy.orm import declarative_base, sessionmaker
 
 DB_URL = os.getenv("DATABASE_URL", "postgresql://repopulse:repopulse_dev@db:5432/repopulse")
@@ -20,6 +20,7 @@ class Repo(Base):
     uncommitted_files = Column(Integer, default=0)
     dirty_files = Column(JSON, default=list)
     last_synced_at = Column(DateTime, default=datetime.utcnow)
+    is_cloned = Column(Boolean, default=False)
 
 def init_db():
     Base.metadata.create_all(bind=engine)
