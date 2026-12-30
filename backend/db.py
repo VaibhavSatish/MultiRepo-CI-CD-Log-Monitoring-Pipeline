@@ -3,8 +3,8 @@ from datetime import datetime
 from sqlalchemy import create_engine, Column, Integer, String, DateTime, JSON, ForeignKey, Boolean
 from sqlalchemy.orm import declarative_base, sessionmaker
 
-DB_URL = os.getenv("DATABASE_URL", "postgresql://repopulse:repopulse_dev@db:5432/repopulse")
-engine = create_engine(DATABASE_URL)
+DB_URL = os.getenv("DATABASE_URL", "postgresql+psycopg2:://repopulse:repopulse_dev@db:5432/repopulse")
+engine = create_engine(DB_URL)
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 Base = declarative_base()
 

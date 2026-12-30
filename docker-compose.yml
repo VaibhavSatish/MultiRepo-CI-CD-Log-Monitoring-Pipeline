@@ -17,7 +17,7 @@ services:
     depends_on:
       - db
     environment:
-      DATABASE_URL: postgresql://repopulse:${POSTGRES_PASSWORD:-repopulse_dev}@db:5432/repopulse
+      DATABASE_URL: postgresql+psycopg2://repopulse:${POSTGRES_PASSWORD:-repopulse_dev}@db:5432/repopulse
       GITHUB_WEBHOOK_SECRET: ${GITHUB_WEBHOOK_SECRET:-dev_secret}
     ports:
       - "8000:8000"
