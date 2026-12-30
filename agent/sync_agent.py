@@ -5,6 +5,7 @@ import requests
 
 API_BASE_URL = os.getenv("API_BASE_URL", "http://localhost:8000")
 REPOS_DIR = Path(os.getenv("REPOS_DIR", Path.home() / "dev")).expanduser()
+GITHUB_TOKEN = os.getenv("GITHUB_TOKEN")
 
 
 def run_git(repo_path: Path, *args: str) -> str:
@@ -15,6 +16,53 @@ def run_git(repo_path: Path, *args: str) -> str:
         check=False,
     )
     return result.stdout.strip()
+
+
+def fetch_github_repos() -> dict[str, dict]:
+    if not GITHUB_TOKEN:
+        print("No GITHUB_TOKEN set; skipping remote GitHub fetch.")
+        return {}
+
+    headers = {
+        "Authorization": f"Bearer {GITHUB_TOKEN}",
+        "Accept": "application/vnd.github+json",
+    }
+    repos: dict[str, dict] = {}
+    page = 1
+
+    while True:
+        try:
+            res = requests.get(
+                "https://api.github.com/user/repos",
+                headers=headers,
+                params={"per_page": 100, "page": page, "sort": "updated"},
+                timeout=10,
+            )
+            res.raise_for_status()
+            batch = res.json()
+        except requests.RequestException as e:
+            print(f"[ERR] GitHub API failed: {e}")
+            break
+
+        if not batch:
+            break
+
+        for r in batch:
+            name = r["name"]
+            repos[name] = {
+                "name": name,
+                "github_url": r["html_url"],
+                "branch": r["default_branch"],
+                "ahead_count": 0,
+                "behind_count": 0,
+                "uncommitted_files": 0,
+                "dirty_files": [],
+                "is_cloned": False,
+            }
+        page += 1
+
+    print(f"Found {len(repos)} repos on GitHub")
+    return repos
 
 
 def inspect_repo(repo_path: Path) -> dict:
@@ -39,26 +87,41 @@ def inspect_repo(repo_path: Path) -> dict:
         "behind_count": behind,
         "uncommitted_files": len(dirty_files),
         "dirty_files": dirty_files[:50],  # cap payload size
+        "is_cloned": True,
     }
 
 
 def main():
-    if not REPOS_DIR.exists():
-        print(f"Directory not found: {REPOS_DIR}")
-        return
+    # 1. Start with all GitHub repos (remote-only by default)
+    all_repos = fetch_github_repos()
 
-    repos = [p for p in REPOS_DIR.iterdir() if p.is_dir() and (p / ".git").exists()]
-    print(f"Found {len(repos)} git repos in {REPOS_DIR}")
+    # 2. Overlay local git status for any repos cloned in REPOS_DIR
+    if REPOS_DIR.exists():
+        local_repos = [p for p in REPOS_DIR.iterdir() if p.is_dir() and (p / ".git").exists()]
+        print(f"Found {len(local_repos)} local git repos in {REPOS_DIR}")
 
-    for repo in repos:
-        payload = inspect_repo(repo)
+        for repo in local_repos:
+            local_data = inspect_repo(repo)
+            name = local_data["name"]
+            if name in all_repos:
+                # Keep the clean HTTPS GitHub URL if local remote is SSH
+                local_data["github_url"] = all_repos[name]["github_url"]
+            all_repos[name] = local_data
+    else:
+        print(f"Local directory not found: {REPOS_DIR} (syncing remote repos only)")
+
+    # 3. Push merged results to RepoPulse backend
+    for name, payload in all_repos.items():
         try:
             res = requests.post(f"{API_BASE_URL}/agent/sync", json=payload, timeout=5)
-            print(f"[{res.status_code}] {payload['name']} ({payload['branch']}) "
-                  f"↑{payload['ahead_count']} ↓{payload['behind_count']} "
-                  f"dirty:{payload['uncommitted_files']}")
+            tag = "local" if payload["is_cloned"] else "remote"
+            print(
+                f"[{res.status_code}] [{tag}] {name} ({payload['branch']}) "
+                f"↑{payload['ahead_count']} ↓{payload['behind_count']} "
+                f"dirty:{payload['uncommitted_files']}"
+            )
         except requests.RequestException as e:
-            print(f"[ERR] {payload['name']}: {e}")
+            print(f"[ERR] {name}: {e}")
 
 
 if __name__ == "__main__":
