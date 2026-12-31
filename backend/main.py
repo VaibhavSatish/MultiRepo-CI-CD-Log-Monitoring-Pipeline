@@ -4,7 +4,8 @@ from fastapi import FastAPI, Depends
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
-from db import init_db, get_db, Repo
+from db import init_db, get_db, Repo, JobRun
+from github_webhooks import router as webhook_router
 
 app = FastAPI(title="RepoPulse API")
 
@@ -67,3 +68,13 @@ def list_repos(db: Session = Depends(get_db)):
         }
         for r in repos
     ]
+
+app.include_router(webhook_router)
+
+
+@app.get("/runs")
+def list_runs(repo_name: str | None = None, db: Session = Depends(get_db)):
+    q = db.query(JobRun).order_by(JobRun.created_at.desc())
+    if repo_name:
+        q = q.filter(JobRun.repo_name == repo_name)
+    return q.limit(50).all()
