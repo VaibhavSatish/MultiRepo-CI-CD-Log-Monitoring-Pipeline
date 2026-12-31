@@ -1,10 +1,24 @@
 import os
 import subprocess
 from pathlib import Path
+from dotenv import load_dotenv
 import requests
 
+ROOT_DIR = Path(__file__).resolve().parent.parent
+load_dotenv(ROOT_DIR / ".env")
+
 API_BASE_URL = os.getenv("API_BASE_URL", "http://localhost:8000")
-REPOS_DIR = Path(os.getenv("REPOS_DIR", Path.home() / "dev")).expanduser()
+
+_raw_repos_dir = os.getenv("REPOS_DIR")
+if not _raw_repos_dir:
+    raise RuntimeError("REPOS_DIR is not set in the root .env file")
+
+_repos_path = Path(_raw_repos_dir).expanduser()
+REPOS_DIR = _repos_path if _repos_path.is_absolute() else (ROOT_DIR / _repos_path).resolve()
+
+GITHUB_TOKEN = os.getenv("GITHUB_TOKEN")
+API_BASE_URL = os.getenv("API_BASE_URL", "http://localhost:8000")
+REPOS_DIR = Path(os.getenv("REPOS_DIR")).expanduser()
 GITHUB_TOKEN = os.getenv("GITHUB_TOKEN")
 
 
